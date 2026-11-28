@@ -85,6 +85,7 @@
               "bind": "selected_address",
               "label": "%field.address%",
               "placeholder": "%placeholder.address%",
+              "on_change": "set-address",
               "on_submit": "set-address",
               "select_options": "$address_options"
             }
@@ -151,6 +152,7 @@
         },
         {
           "type": "text",
+          "appearance": "value",
           "text": "$error",
           "tone": "danger",
           "visible": "$show_error"

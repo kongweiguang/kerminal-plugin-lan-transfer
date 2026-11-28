@@ -38,7 +38,7 @@ pub fn build_router(views: Arc<ViewRegistry>) -> io::Result<Router> {
         &mut router,
         views.clone(),
         "view.open",
-        move |views, call, cancel| async move { views.open(call.params, cancel).await },
+        move |views, call, cancel| async move { views.open(&call.context, call.params, cancel).await },
     )?;
     register(
         &mut router,

@@ -725,3 +725,199 @@ async fn wildcard_runtime_switches_active_ip_in_place() {
     receive(&mut read).await;
     assert!(task.await.unwrap().is_ok());
 }
+
+/// 运行态先发生一次业务失败（写入红色内联错误）后，紧接着 `copy-link` 成功时，
+/// 返回的补丁必须显式重置 `error: null` 与 `show_error: false`，避免旧错误行滞留。
+#[tokio::test]
+async fn copy_link_success_clears_stale_inline_error() {
+    let root = tempfile::tempdir().unwrap();
+    let share = root.path().join("share");
+    std::fs::create_dir(&share).unwrap();
+    let controller = Controller::new();
+    let (host, plugin) = tokio::io::duplex(16 * 1024);
+    let (plugin_read, plugin_write) = tokio::io::split(plugin);
+    let task = tokio::spawn({
+        let controller = Arc::clone(&controller);
+        async move { serve(&controller, plugin_read, plugin_write).await }
+    });
+    let (read, mut write) = tokio::io::split(host);
+    let mut read = BufReader::new(read);
+
+    send(&mut write, initialize("h:1")).await;
+    receive(&mut read).await;
+    send(
+        &mut write,
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+    )
+    .await;
+    send(
+        &mut write,
+        json!({
+            "jsonrpc":"2.0",
+            "id":"h:2",
+            "method":"view.open",
+            "params":{"view":"lan.transfer.panel","instance":"w1","scope":{}}
+        }),
+    )
+    .await;
+    assert!(receive(&mut read).await["error"].is_null());
+
+    // 启动回环共享，进入运行态。
+    send(
+        &mut write,
+        json!({
+            "jsonrpc":"2.0",
+            "id":"h:3",
+            "method":"view.action",
+            "params":{
+                "instance":"w1",
+                "action":"start",
+                "data":{
+                    "root_path": share.to_str().unwrap(),
+                    "selected_address": "127.0.0.1"
+                }
+            }
+        }),
+    )
+    .await;
+    let started = receive(&mut read).await;
+    assert!(started["error"].is_null(), "start failed: {started}");
+
+    // 对非绑定地址触发一次 `copy-link` 业务失败，使面板进入 `show_error: true` 状态。
+    send(
+        &mut write,
+        json!({
+            "jsonrpc":"2.0",
+            "id":"h:4",
+            "method":"view.action",
+            "params":{
+                "instance":"w1",
+                "action":"copy-link",
+                "item_key":"203.0.113.9",
+                "data":{}
+            }
+        }),
+    )
+    .await;
+    let (failed_reply, notifications) = receive_with_notifications(&mut read).await;
+    assert_eq!(failed_reply["error"]["code"], -32104, "{failed_reply}");
+    let failure_update = notifications
+        .iter()
+        .find(|frame| frame["method"] == "view.update")
+        .expect("copy failure must push inline error");
+    assert_eq!(failure_update["params"]["patch"]["show_error"], true);
+    assert!(failure_update["params"]["patch"]["error"].is_string());
+
+    // 随后执行合法 `copy-link`；假宿主回应插件的 `clipboard.write` 请求。
+    send(
+        &mut write,
+        json!({
+            "jsonrpc":"2.0",
+            "id":"h:5",
+            "method":"view.action",
+            "params":{
+                "instance":"w1",
+                "action":"copy-link",
+                "item_key":"127.0.0.1",
+                "data":{}
+            }
+        }),
+    )
+    .await;
+    let copy_reply = loop {
+        let frame = receive_frame(&mut read).await;
+        if frame.get("method").and_then(Value::as_str) == Some("clipboard.write")
+            && let Some(request_id) = frame.get("id").cloned()
+        {
+            send(
+                &mut write,
+                json!({"jsonrpc":"2.0","id":request_id,"result":{}}),
+            )
+            .await;
+            continue;
+        }
+        if frame.get("id").and_then(Value::as_str) == Some("h:5") {
+            break frame;
+        }
+    };
+    assert!(copy_reply["error"].is_null(), "copy failed: {copy_reply}");
+    let patch = copy_reply["result"]["patch"]
+        .as_object()
+        .expect("copy patch object");
+    assert_eq!(patch.get("error"), Some(&Value::Null));
+    assert_eq!(patch.get("show_error"), Some(&Value::Bool(false)));
+    assert_eq!(
+        patch.get("copied_ip").and_then(Value::as_str),
+        Some("127.0.0.1")
+    );
+
+    send(
+        &mut write,
+        json!({"jsonrpc":"2.0","id":"h:6","method":"shutdown","params":{}}),
+    )
+    .await;
+    receive(&mut read).await;
+    assert!(task.await.unwrap().is_ok());
+}
+
+/// 仅执行 `view.open`（未触发任何 `view.action`）即可捕获上下文并驱动统计推送，
+/// 避免服务已在后台运行时重开面板却收不到 HTTP 传输计数更新。
+#[tokio::test]
+async fn view_open_context_drives_stats_push_without_action() {
+    let controller = Controller::new();
+    let (host, plugin) = tokio::io::duplex(16 * 1024);
+    let (plugin_read, plugin_write) = tokio::io::split(plugin);
+    let task = tokio::spawn({
+        let controller = Arc::clone(&controller);
+        async move { serve(&controller, plugin_read, plugin_write).await }
+    });
+    let (read, mut write) = tokio::io::split(host);
+    let mut read = BufReader::new(read);
+
+    send(&mut write, initialize("h:1")).await;
+    receive(&mut read).await;
+    send(
+        &mut write,
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+    )
+    .await;
+    send(
+        &mut write,
+        json!({
+            "jsonrpc":"2.0",
+            "id":"h:2",
+            "method":"view.open",
+            "params":{"view":"lan.transfer.panel","instance":"w1","scope":{}}
+        }),
+    )
+    .await;
+    let opened = receive(&mut read).await;
+    assert!(opened["error"].is_null(), "open failed: {opened}");
+
+    // 模拟后台 HTTP 上传完成并更新统计修订号，整个过程未发送任何 `view.action`。
+    controller.state.count_upload();
+    controller.stats().send_modify(|revision| {
+        *revision = revision.wrapping_add(1);
+    });
+
+    let push = receive_frame(&mut read).await;
+    assert_eq!(push["method"], "view.update");
+    assert_eq!(push["params"]["instance"], "w1");
+    let patch = push["params"]["patch"]
+        .as_object()
+        .expect("stats push patch object");
+    assert_eq!(patch.len(), 1, "stats push must only contain stats");
+    let stats = patch
+        .get("stats")
+        .and_then(Value::as_str)
+        .expect("stats text");
+    assert!(stats.contains('1'), "stats should reflect upload: {stats}");
+
+    send(
+        &mut write,
+        json!({"jsonrpc":"2.0","id":"h:3","method":"shutdown","params":{}}),
+    )
+    .await;
+    receive(&mut read).await;
+    assert!(task.await.unwrap().is_ok());
+}

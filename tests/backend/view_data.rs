@@ -282,6 +282,7 @@ fn panel_declares_opt_in_appearance() {
         .iter()
         .position(|node| node["text"] == "$error")
         .expect("actionable error row");
+    assert_eq!(children[error_index]["appearance"], "value");
     assert_eq!(children[error_index]["tone"], "danger");
     assert_eq!(children[error_index]["visible"], "$show_error");
     // 运行卡片是无标题的圆角分组，内部按「目录 / 访问地址 / 二维码 / 计数」排列。
@@ -317,10 +318,22 @@ fn panel_declares_opt_in_appearance() {
     // 一次性配对密钥不能作为普通文本出现；复制必须走平铺行动作。
     assert!(!text.contains("\"$link\""));
     assert!(text.contains("\"row_action\": \"copy-link\""));
-    // 地址输入保持原绑定与 Enter 提交，同时使用强类型 `select_options` 声明下拉选项。
-    assert!(text.contains("\"bind\": \"selected_address\""));
-    assert!(text.contains("\"on_submit\": \"set-address\""));
-    assert!(text.contains("\"select_options\": \"$address_options\""));
+    // 地址输入同时声明 `on_change` 与 `on_submit`（确保 Select 下拉切换和 Enter 提交均立即同步），
+    // 并使用强类型 `select_options` 声明下拉选项。
+    let edit_section = children
+        .iter()
+        .find(|node| node["type"] == "section" && node["visible"] == "$editable")
+        .expect("editable section");
+    let address_input = edit_section["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["bind"] == "selected_address")
+        .expect("selected_address input");
+    assert_eq!(address_input["type"], "input");
+    assert_eq!(address_input["on_change"], "set-address");
+    assert_eq!(address_input["on_submit"], "set-address");
+    assert_eq!(address_input["select_options"], "$address_options");
     // 运行区两个分组块：目录（标签 + 完整路径）与访问地址（标签 + 平铺逐行复制列表）。
     let folder_block = running_children
         .iter()

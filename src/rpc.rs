@@ -24,10 +24,10 @@ use crate::{
 pub struct ViewRegistry {
     controller: Arc<Controller>,
     instances: tokio::sync::Mutex<Vec<String>>,
-    /// 最近一次动作携带的 SDK 上下文。统计推送任务（HTTP 完成后触发）需要一个
-    /// 能把 `view.update` 发回宿主的句柄，而 `view.open` 在协议层拿不到上下文；
-    /// 只有 `view.action` 能提供。因此统计广播在「至少发生过一次动作」之后才生效，
-    /// 这一限制如实记录，不用占位数据假装已经推送。
+    /// 最近一次视图请求（`view.open` 或 `view.action`）携带的 SDK 上下文。
+    /// 统计推送任务（HTTP 完成后触发）需要一个能把 `view.update` 发回宿主的句柄；
+    /// `view.open` 在登记实例与启动监听任务前即保存上下文，确保面板打开后即使
+    /// 尚未执行 `view.action`，后台传输统计也能实时推送。
     context: tokio::sync::Mutex<Option<Context>>,
     /// 统计推送任务只启动一次的标记；`open` 可并发进入，用 `Once` 保证唯一。
     stats_task: std::sync::Once,
@@ -51,14 +51,14 @@ impl ViewRegistry {
     /// 统计推送任务：控制器统计修订号变化后向已打开实例推送当前快照。
     ///
     /// 只在首个 `view.open` 时启动一次：任务与实例列表共存亡（实例为空时跳过推送），
-    /// 不随代次重启。上下文取注册表里最近一次 `view.action` 保存的句柄；从未发生过
-    /// 动作时保持静默——HTTP 传输仍正常计数，只是面板统计要等下一次动作回执刷新，
-    /// 这比伪造一个不可用的上下文更诚实。
+    /// 不随代次重启。上下文取注册表里最近一次 `view.open` 或 `view.action` 保存的
+    /// 句柄，并在派发后台任务前同步订阅 watch 通道，确保面板刚打开后的后台 HTTP
+    /// 传输统计不会因尚未执行动作或调度延迟而漏推。
     async fn spawn_stats_watcher(self: &Arc<Self>) {
         self.stats_task.call_once(|| {
             let registry = Arc::clone(self);
+            let mut receiver = registry.controller.stats().subscribe();
             tokio::spawn(async move {
-                let mut receiver = registry.controller.stats().subscribe();
                 loop {
                     if receiver.changed().await.is_err() {
                         // 发送端（控制器）已销毁：进程正在退出，任务随之结束。
@@ -75,7 +75,7 @@ impl ViewRegistry {
                     let patch = stats_patch(&snapshot);
                     let instances = registry.instances.lock().await.clone();
                     let Some(context) = registry.context.lock().await.clone() else {
-                        // 还没有任何动作提供过上下文：保持静默，等下次变更再试。
+                        // 尚未取得可用上下文时保持静默，等下次变更再试。
                         continue;
                     };
                     for instance in instances {
@@ -91,8 +91,13 @@ impl ViewRegistry {
         });
     }
 
-    /// `view.open`：登记实例并返回完整数据；恢复的旧状态只用于选中地址等非敏感字段。
-    pub async fn open(self: &Arc<Self>, params: Value, cancel: CancellationToken) -> Result<Value> {
+    /// `view.open`：登记实例并保存 SDK 上下文，返回完整数据；恢复的旧状态只用于选中地址等非敏感字段。
+    pub async fn open(
+        self: &Arc<Self>,
+        context: &Context,
+        params: Value,
+        cancel: CancellationToken,
+    ) -> Result<Value> {
         let instance = instance_id(&params)?;
         let view = params
             .get("view")
@@ -107,13 +112,15 @@ impl ViewRegistry {
         if cancel.is_cancelled() {
             return Err(Error::new(-32002, "cancelled"));
         }
-        self.spawn_stats_watcher().await;
+        // 先保存上下文并登记实例，再启动统计订阅任务，避免首次统计变化与 `open` 并发时漏推。
+        *self.context.lock().await = Some(context.clone());
         {
             let mut instances = self.instances.lock().await;
             if !instances.iter().any(|existing| existing == &instance) {
                 instances.push(instance.clone());
             }
         }
+        self.spawn_stats_watcher().await;
         // 恢复地址选择：只接受当前仍存在的本机地址，旧状态里的其他字段一律忽略，
         // 避免把上一次运行的链接或令牌带回新会话。通配地址额外受运行期约束：
         // 宿主保存的旧草稿不能在未重新选择时把新进程自动切到全接口。
@@ -354,6 +361,9 @@ impl ViewRegistry {
                     Value::String(Locale::detect().text(Key::CopyDone).to_owned()),
                 );
                 object.insert("copied_ip".into(), Value::String(copied_ip));
+                // 复制成功必须显式清掉此前的业务内联错误，避免界面残留旧的红色错误行。
+                object.insert("error".into(), Value::Null);
+                object.insert("show_error".into(), Value::Bool(false));
             }
             return Ok(json!({ "patch": patch }));
         }
@@ -687,8 +697,8 @@ fn failure_patch(failure: &ActionFailure) -> Value {
 
 /// 切换展示 IP 后需要同步给视图的最小字段集。
 ///
-/// 只包含网络展示相关字段，不重放 `root_path` 等可编辑草稿：另一个窗口里
-/// 未提交的目录输入不能被一次 IP 切换覆盖。
+/// 只包含网络展示相关字段与错误行复位，不重放 `root_path` 等可编辑草稿：
+/// 另一个窗口里未提交的目录输入不能被一次 IP 切换覆盖。
 fn share_patch(snapshot: &Snapshot) -> Value {
     json!({
         "wildcard": snapshot.wildcard,
@@ -697,10 +707,11 @@ fn share_patch(snapshot: &Snapshot) -> Value {
         "active_ip_options": snapshot.active_ip_options,
         "address_items": snapshot.address_items,
         "copied_ip": "",
-        "address_items": snapshot.address_items,
         "address": snapshot.address,
         "link": snapshot.link,
         "qr": snapshot.qr,
+        "error": Value::Null,
+        "show_error": false,
     })
 }
 
@@ -950,6 +961,25 @@ mod tests {
         assert_eq!(object.keys().collect::<Vec<_>>(), vec!["stats"]);
         let stats = patch["stats"].as_str().unwrap();
         assert!(stats.contains('3') && stats.contains('5'), "stats: {stats}");
+    }
+
+    /// 切换展示 IP 的局部补丁必须显式清空旧内联错误，且只保留单份 `address_items`。
+    #[test]
+    fn share_patch_clears_error_and_contains_expected_keys() {
+        let mut snapshot = test_snapshot(
+            crate::state::Phase::Running,
+            Some("http://127.0.0.1:43210/#k"),
+        );
+        snapshot.wildcard = true;
+        snapshot.single_address = false;
+        snapshot.active_ip = "127.0.0.1".into();
+        snapshot.address = Some("127.0.0.1:43210".into());
+        let patch = share_patch(&snapshot);
+        let object = patch.as_object().unwrap();
+        assert_eq!(object.get("error"), Some(&Value::Null));
+        assert_eq!(object.get("show_error"), Some(&Value::Bool(false)));
+        assert!(object.contains_key("address_items"));
+        assert_eq!(object.len(), 11);
     }
 
     /// 输入类错误必须映射到具体文案键：格式错误与非本机地址的修正方式不同。
