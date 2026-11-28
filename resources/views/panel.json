@@ -30,26 +30,26 @@
   },
   "root": {
     "type": "scroll",
-    "x-kerminal-appearance": "inset",
-    "x-kerminal-action-error": "$error",
+    "appearance": "inset",
+    "action_error": "$error",
     "child": {
       "type": "stack",
       "gap": "lg",
       "children": [
         {
           "type": "row",
-          "x-kerminal-appearance": "header",
+          "appearance": "header",
           "gap": "sm",
           "children": [
             {
               "type": "text",
-              "x-kerminal-appearance": "title",
+              "appearance": "title",
               "text": "%tool.title%"
             },
             {
               "type": "button",
               "action": "start",
-              "x-kerminal-requires-text": "$root_path",
+              "requires_text": "$root_path",
               "label": "%action.start%",
               "icon": "play",
               "variant": "primary",
@@ -70,7 +70,7 @@
         {
           "type": "section",
           "title": "",
-          "x-kerminal-appearance": "grouped",
+          "appearance": "grouped",
           "gap": "lg",
           "visible": "$editable",
           "children": [
@@ -86,14 +86,14 @@
               "label": "%field.address%",
               "placeholder": "%placeholder.address%",
               "on_submit": "set-address",
-              "x-kerminal-select-options": "$address_options"
+              "select_options": "$address_options"
             }
           ]
         },
         {
           "type": "section",
           "title": "",
-          "x-kerminal-appearance": "grouped",
+          "appearance": "grouped",
           "gap": "lg",
           "visible": "$running",
           "children": [
@@ -103,12 +103,12 @@
               "children": [
                 {
                   "type": "text",
-                  "x-kerminal-appearance": "label",
+                  "appearance": "label",
                   "text": "%field.folder%"
                 },
                 {
                   "type": "text",
-                  "x-kerminal-appearance": "value",
+                  "appearance": "value",
                   "text": "$shared_path"
                 }
               ]
@@ -119,7 +119,7 @@
               "children": [
                 {
                   "type": "text",
-                  "x-kerminal-appearance": "label",
+                  "appearance": "label",
                   "text": "%field.address%"
                 },
                 {
@@ -130,10 +130,10 @@
                   "title": "address",
                   "subtitle": "group",
                   "on_activate": "select-active-ip",
-                  "x-kerminal-appearance": "flat-copy-list",
-                  "x-kerminal-row-action": "copy-link",
-                  "x-kerminal-selected-binding": "$active_ip",
-                  "x-kerminal-copied-binding": "$copied_ip"
+                  "appearance": "flat-copy-list",
+                  "row_action": "copy-link",
+                  "selected_binding": "$active_ip",
+                  "copied_binding": "$copied_ip"
                 }
               ]
             },
@@ -143,7 +143,7 @@
             },
             {
               "type": "text",
-              "x-kerminal-appearance": "centered-caption",
+              "appearance": "centered-caption",
               "text": "$stats",
               "tone": "muted"
             }

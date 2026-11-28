@@ -214,8 +214,8 @@ impl ViewRegistry {
             Err(failure) => {
                 // 调用方的动作回执只有错误，没有补丁；把校验或生命周期错误写进
                 // 视图数据，面板才能显示本地化的具体原因。根滚动声明的
-                // `x-kerminal-action-error` 指向 `$error`，宿主据此只展示一次，
-                // 不再叠加通用错误提示；不支持该扩展的宿主仍按原协议错误回退。
+                // `action_error` 指向 `$error`，宿主据此只展示一次，不再叠加通用
+                // 错误提示。
                 let has_inline = failure.inline.is_some();
                 if let Some(message) = failure.inline
                     && let Some(object) = patch.as_object_mut()
@@ -244,10 +244,9 @@ impl ViewRegistry {
     /// 才能确认剪贴板里仍是当前链接。业务失败只在调用窗口写局部错误；宿主错误
     /// 保持协议码与原文，既不伪装成业务错误，也不写进插件的内联错误行。
     ///
-    /// 通配运行态额外承担旧宿主的兜底：旧宿主不认识
-    /// `x-kerminal-on-change`，用户切换下拉后只会把新值留在动作数据里。这里
-    /// 在看到不同的白名单 IP 时先切换再复制，保证剪贴板内容与界面选择一致；
-    /// 单地址模式的既有语义不变。
+    /// 通配运行态额外承担未先触发 `on_change` 时的兜底：若调用方直接带着
+    /// 新的 `active_ip` 发起复制而未单独触发 `on_change`，这里在看到不同的白名单
+    /// IP 时先切换再复制，保证剪贴板内容与界面选择一致；单地址模式的既有语义不变。
     async fn copy_link(
         &self,
         context: &Context,
@@ -628,7 +627,7 @@ const ERROR_BUSY: i32 = -32102;
 const ERROR_PATH_REJECTED: i32 = -32103;
 /// 输入形状合法但内容不可用（空目录、地址格式错误或不属于本机）。
 ///
-/// 这类错误需要面板内联说明；宿主把业务错误文案与 `x-kerminal-action-error`
+/// 这类错误需要面板内联说明；宿主把业务错误文案与 `action_error`
 /// 指向的 `$error` 比对后抑制重复提示，因此协议消息必须与视图文案逐字一致。
 const ERROR_INPUT: i32 = -32104;
 /// 其他用户可见的生命周期/内部失败；同样用业务码承载本地化文案。
@@ -782,7 +781,7 @@ pub fn data(snapshot: &Snapshot, retains_running_resources: bool) -> Value {
         "root_name": snapshot.root_name,
         "qr": snapshot.qr,
         "selected_address": snapshot.selected_address,
-        // 新宿主用下拉渲染这些选项；旧宿主忽略扩展，仍把同一字段当普通输入。
+        // 面板通过 `select_options` 绑定这些选项渲染监听地址下拉列表。
         "address_options": snapshot.address_options,
         "status": snapshot.status,
         "error": snapshot.error,

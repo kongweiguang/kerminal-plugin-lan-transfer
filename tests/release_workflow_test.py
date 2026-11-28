@@ -594,6 +594,18 @@ def test_install_cli_checks_full_sdk_tree():
     assert script.find("sdk/protocol/Cargo.toml") < script.find("cargo install")
 
 
+def test_build_job_is_pure_rust_without_node_or_ts_steps():
+    """纯 Rust Sidecar 工作流不再安装 Node.js 或调用 sdk/ts npm 分支，只保留 Rust target 安装。"""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "actions/setup-node" not in text
+    assert "sdk/ts" not in text
+    assert "npm ci" not in text
+    assert "npm install" not in text
+    target_step = _step("build", "Add Rust target for Sidecar")
+    assert target_step["if"] == "env.PLUGIN_TARGET != ''"
+    assert "rustup target add $env:PLUGIN_TARGET" in target_step["run"]
+
+
 def test_release_step_requires_generated_marketplace_entry():
     """市场条目在任何 gh release 写操作之前的校验 step 生成；展示 step 只消费不校验。"""
     verify = _step_run("publish", "Verify complete candidate set")

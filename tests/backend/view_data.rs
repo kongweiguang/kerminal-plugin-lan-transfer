@@ -245,28 +245,34 @@ fn wildcard_running_exposes_switchable_active_ip() {
     assert!(value["active_ip_options"].as_array().unwrap().is_empty());
 }
 
-/// 面板外观契约：根滚动声明 inset，标题/操作行声明 header，分组区声明 grouped。
-/// 旧宿主会忽略 `x-` 扩展，仍然只按节点语义渲染；这里锁定新宿主的接入点。
+/// 面板外观与强类型契约：根滚动声明 inset 与 action_error，标题/操作行声明 header，
+/// 分组区声明 grouped，且严禁残留任何已废弃的 `x-kerminal-*` 扩展键。
 #[test]
 fn panel_declares_opt_in_appearance() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(root.join("resources/views/panel.json")).unwrap();
     let view: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(
+        !text.contains("x-kerminal-"),
+        "panel.json must not retain deprecated x-kerminal-* extensions"
+    );
+    assert_no_deprecated_kerminal_keys(&view);
+
     let scroll = &view["root"];
     assert_eq!(scroll["type"], "scroll");
-    assert_eq!(scroll["x-kerminal-appearance"], "inset");
-    // 动作错误通过视图数据展示：宿主只在当前动作提供内联错误时使用一次，
-    // 不再叠加通用错误提示；旧宿主忽略该扩展并按协议错误回退。
-    assert_eq!(scroll["x-kerminal-action-error"], "$error");
+    assert_eq!(scroll["appearance"], "inset");
+    // 动作错误通过强类型 `action_error` 指向 `$error`：宿主只在当前动作提供
+    // 内联错误时展示一次，不再叠加通用错误提示。
+    assert_eq!(scroll["action_error"], "$error");
 
     let children = scroll["child"]["children"].as_array().unwrap();
     let header = children
         .iter()
-        .find(|node| node["x-kerminal-appearance"] == "header")
+        .find(|node| node["appearance"] == "header")
         .expect("header row");
     assert_eq!(header["type"], "row");
     // 标题直接是 Header 的第一个可见子项；下面不再有「未启动/运行中」副标题。
-    assert_eq!(header["children"][0]["x-kerminal-appearance"], "title");
+    assert_eq!(header["children"][0]["appearance"], "title");
     assert!(!text.contains("\"$status\""));
     assert!(!text.contains("\"type\": \"badge\""));
     // 常驻提示已移除，只保留真实错误行。
@@ -294,45 +300,40 @@ fn panel_declares_opt_in_appearance() {
         .collect::<Vec<_>>();
     assert!(actions.contains(&"start"));
     assert!(actions.contains(&"stop"));
-    assert!(header["children"].as_array().unwrap().iter().any(|node| {
-        node["action"] == "start" && node["x-kerminal-requires-text"] == "$root_path"
-    }));
+    assert!(
+        header["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|node| node["action"] == "start" && node["requires_text"] == "$root_path")
+    );
     assert_eq!(
         children
             .iter()
-            .filter(|node| node["x-kerminal-appearance"] == "grouped")
+            .filter(|node| node["appearance"] == "grouped")
             .count(),
         2
     );
     // 一次性配对密钥不能作为普通文本出现；复制必须走平铺行动作。
     assert!(!text.contains("\"$link\""));
-    assert!(text.contains("\"x-kerminal-row-action\": \"copy-link\""));
-    // 地址输入保持原绑定与 Enter 提交，同时用扩展声明下拉选项；旧宿主忽略扩展。
+    assert!(text.contains("\"row_action\": \"copy-link\""));
+    // 地址输入保持原绑定与 Enter 提交，同时使用强类型 `select_options` 声明下拉选项。
     assert!(text.contains("\"bind\": \"selected_address\""));
     assert!(text.contains("\"on_submit\": \"set-address\""));
-    assert!(text.contains("\"x-kerminal-select-options\": \"$address_options\""));
+    assert!(text.contains("\"select_options\": \"$address_options\""));
     // 运行区两个分组块：目录（标签 + 完整路径）与访问地址（标签 + 平铺逐行复制列表）。
     let folder_block = running_children
         .iter()
         .find(|node| node["type"] == "stack" && node["children"][0]["text"] == "%field.folder%")
         .expect("folder block");
-    assert_eq!(
-        folder_block["children"][0]["x-kerminal-appearance"],
-        "label"
-    );
+    assert_eq!(folder_block["children"][0]["appearance"], "label");
     assert_eq!(folder_block["children"][1]["text"], "$shared_path");
-    assert_eq!(
-        folder_block["children"][1]["x-kerminal-appearance"],
-        "value"
-    );
+    assert_eq!(folder_block["children"][1]["appearance"], "value");
     let address_block = running_children
         .iter()
         .find(|node| node["type"] == "stack" && node["children"][0]["text"] == "%field.address%")
         .expect("address block");
-    assert_eq!(
-        address_block["children"][0]["x-kerminal-appearance"],
-        "label"
-    );
+    assert_eq!(address_block["children"][0]["appearance"], "label");
     let address_list = &address_block["children"][1];
     assert_eq!(address_list["type"], "list");
     assert_eq!(address_list["items"], "$address_items");
@@ -340,20 +341,18 @@ fn panel_declares_opt_in_appearance() {
     assert_eq!(address_list["title"], "address");
     assert_eq!(address_list["subtitle"], "group");
     assert_eq!(address_list["on_activate"], "select-active-ip");
-    assert_eq!(address_list["x-kerminal-appearance"], "flat-copy-list");
-    assert_eq!(address_list["x-kerminal-row-action"], "copy-link");
-    assert_eq!(address_list["x-kerminal-selected-binding"], "$active_ip");
-    assert_eq!(address_list["x-kerminal-copied-binding"], "$copied_ip");
+    assert_eq!(address_list["appearance"], "flat-copy-list");
+    assert_eq!(address_list["row_action"], "copy-link");
+    assert_eq!(address_list["selected_binding"], "$active_ip");
+    assert_eq!(address_list["copied_binding"], "$copied_ip");
     assert!(
         running_children
             .iter()
             .any(|node| node["type"] == "qrcode" && node["matrix"] == "$qr")
     );
-    assert!(
-        running_children
-            .iter()
-            .any(|node| node["text"] == "$stats" && node["tone"] == "muted")
-    );
+    assert!(running_children.iter().any(|node| node["text"] == "$stats"
+        && node["tone"] == "muted"
+        && node["appearance"] == "centered-caption"));
     // 复制确认只通过行尾图标高亮 `$copied_ip` 表达，不再插入推动二维码的提示行。
     assert!(!text.contains("\"$copy_status\""));
     assert!(!text.contains("\"$copied\""));
@@ -368,6 +367,27 @@ fn panel_declares_opt_in_appearance() {
             .iter()
             .all(|node| node["text"] != "$root_path")
     );
+}
+
+/// 递归扫描整个视图 JSON 对象树，确保所有节点与子结构均不再包含 `x-kerminal-*` 键。
+fn assert_no_deprecated_kerminal_keys(value: &serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, nested) in map {
+                assert!(
+                    !key.starts_with("x-kerminal-"),
+                    "deprecated x-kerminal-* key found in panel.json: {key}"
+                );
+                assert_no_deprecated_kerminal_keys(nested);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                assert_no_deprecated_kerminal_keys(item);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// 计数文案由 Sidecar 计算：视图没有拼接能力，空计数与有计数必须给出不同文案。
