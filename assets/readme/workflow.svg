@@ -1,0 +1,88 @@
+<!-- @author kongweiguang -->
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="280" viewBox="0 0 1200 280"
+     role="img" aria-labelledby="title desc">
+  <title id="title">局域网文件传输工作流程</title>
+  <desc id="desc">三步流程：在 Kerminal 原生面板选择目录并启动本地 HTTP 服务，浏览器读取 URL 片段高熵密钥换取短期 Bearer 令牌，随后在所选目录内进行不覆盖上传与短期票据下载。</desc>
+
+  <!-- Outer Canvas -->
+  <rect x="1" y="1" width="1198" height="278" rx="22" fill="#14171b" stroke="#2e343d" stroke-width="2"/>
+
+  <!-- Step 1 -->
+  <g id="step-1">
+    <rect x="38" y="36" width="342" height="208" rx="16" fill="#1b1f24" stroke="#2e343d" stroke-width="1.5"/>
+    <rect x="62" y="58" width="54" height="30" rx="8" fill="#1e2b42" stroke="#36558a" stroke-width="1.2"/>
+    <text x="89" y="79" text-anchor="middle" fill="#5b93ff"
+          font-family='ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace'
+          font-size="16" font-weight="700">01</text>
+    <text x="130" y="80" fill="#e8ecf1"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="23" font-weight="700">选目录并启动</text>
+    <line x1="62" y1="106" x2="356" y2="106" stroke="#2e343d" stroke-width="1"/>
+    <text x="62" y="142" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">选择共享目录与本机监听网卡</text>
+    <text x="62" y="176" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">系统自动分配空闲端口启动服务</text>
+    <text x="62" y="210" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">生成带高熵密钥的链接与二维码</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <g id="arrow-1-2">
+    <line x1="392" y1="140" x2="418" y2="140" stroke="#5b93ff" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M411 132 L420 140 L411 148" fill="none" stroke="#5b93ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Step 2 -->
+  <g id="step-2">
+    <rect x="429" y="36" width="342" height="208" rx="16" fill="#1b1f24" stroke="#2e343d" stroke-width="1.5"/>
+    <rect x="453" y="58" width="54" height="30" rx="8" fill="#192e26" stroke="#2b5744" stroke-width="1.2"/>
+    <text x="480" y="79" text-anchor="middle" fill="#57c08c"
+          font-family='ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace'
+          font-size="16" font-weight="700">02</text>
+    <text x="521" y="80" fill="#e8ecf1"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="23" font-weight="700">扫码或链接配对</text>
+    <line x1="453" y1="106" x2="747" y2="106" stroke="#2e343d" stroke-width="1"/>
+    <text x="453" y="142" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">配对密钥仅放在 URL 片段中</text>
+    <text x="453" y="176" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">页面读取后立即从历史记录移除</text>
+    <text x="453" y="210" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">换取 12 小时有效的 Bearer 令牌</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <g id="arrow-2-3">
+    <line x1="783" y1="140" x2="809" y2="140" stroke="#57c08c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M802 132 L811 140 L802 148" fill="none" stroke="#57c08c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Step 3 -->
+  <g id="step-3">
+    <rect x="820" y="36" width="342" height="208" rx="16" fill="#1b1f24" stroke="#2e343d" stroke-width="1.5"/>
+    <rect x="844" y="58" width="54" height="30" rx="8" fill="#2f2716" stroke="#5a4a24" stroke-width="1.2"/>
+    <text x="871" y="79" text-anchor="middle" fill="#e5c37a"
+          font-family='ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace'
+          font-size="16" font-weight="700">03</text>
+    <text x="912" y="80" fill="#e8ecf1"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="23" font-weight="700">安全双向传输</text>
+    <line x1="844" y1="106" x2="1138" y2="106" stroke="#2e343d" stroke-width="1"/>
+    <text x="844" y="142" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">仅开放所选目录，拒绝路径穿越</text>
+    <text x="844" y="176" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">同名上传自动改名，绝不覆盖</text>
+    <text x="844" y="210" fill="#a6b0bc"
+          font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
+          font-size="19">下载签发 300 秒单文件票据</text>
+  </g>
+</svg>
